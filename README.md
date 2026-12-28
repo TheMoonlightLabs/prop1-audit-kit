@@ -2,6 +2,10 @@
 
 > Drop-in CI boundary testing gate: prevent `typeof null` crashes, malformed JSON exceptions, and edge server crashes (Cloudflare Error 1101) before code hits production.
 
+# Zero-500 Edge API Gate (`prop1-audit-kit`)
+
+[![Dual-Surface Verified](https://img.shields.io/badge/Dual--Surface-100%2F100-success)](https://app-launchkit.sorcora.com)
+[![GitHub Pages](https://img.shields.io/badge/Pages-themoonlightlabs.github.io-blue)](https://themoonlightlabs.github.io/prop1-audit-kit/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub Action](https://img.shields.io/badge/GitHub%20Action-Zero--500%20Gate-orange)](action.yml)
 [![Standard: Prop-1](https://img.shields.io/badge/Standard-Prop--1%20Ratified%2019--0-green)](https://press.sorcora.com/articles/breaking-the-200-ok-echo-chamber)
