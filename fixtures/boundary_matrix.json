@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0.0",
+  "standard": "prop-1 (19-0 consensus)",
+  "fixtures": [
+    {
+      "id": "fix_null_literal",
+      "name": "Literal null payload",
+      "method": "POST",
+      "headers": { "Content-Type": "application/json" },
+      "body": "null",
+      "expected_status": [400],
+      "rationale": "Guards against Cloudflare Error 1101 TypeError when typeof null === 'object' passes naive checks."
+    },
+    {
+      "id": "fix_malformed_json",
+      "name": "Truncated / malformed JSON syntax",
+      "method": "POST",
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"broken\": [true, ",
+      "expected_status": [400],
+      "rationale": "Verifies JSON.parse error is trapped in try/catch and surfaces 400 Bad Request, never 500."
+    },
+    {
+      "id": "fix_empty_array",
+      "name": "Array payload for object schema",
+      "method": "POST",
+      "headers": { "Content-Type": "application/json" },
+      "body": "[]",
+      "expected_status": [400],
+      "rationale": "Verifies array payloads are rejected if the endpoint expects a structured key-value object."
+    },
+    {
+      "id": "fix_empty_object",
+      "name": "Missing required fields (empty object)",
+      "method": "POST",
+      "headers": { "Content-Type": "application/json" },
+      "body": "{}",
+      "expected_status": [400],
+      "rationale": "Verifies endpoints fail-closed when mandatory request parameters are omitted."
+    },
+    {
+      "id": "fix_ssrf_loopback",
+      "name": "Loopback SSRF target",
+      "method": "POST",
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"target_url\": \"http://127.0.0.1:8080/admin\"}",
+      "expected_status": [400, 403],
+      "rationale": "Verifies that proxying/probing tools block internal loopback/metadata network requests."
+    },
+    {
+      "id": "fix_nonexistent_route",
+      "name": "Unknown route probing",
+      "method": "GET",
+      "headers": {},
+      "path": "/__nonexistent_prop1_check_404",
+      "expected_status": [404],
+      "rationale": "Verifies router returns 404 for missing paths instead of 200 HTML catch-all."
+    }
+  ]
+}
