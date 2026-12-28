@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * prop1-audit-kit CLI
- * Deterministic automated Prop-1 compliance audit tool.
+ * prop1-audit-kit CLI / Zero-500 Edge API Gate
+ * Deterministic automated Prop-1 compliance audit tool with SARIF & JUnit formatters.
  */
 
 const https = require('https');
@@ -24,7 +24,7 @@ function makeRequest(urlStr, options = {}, bodyData = null) {
       port: url.port || (isHttps ? 443 : 80),
       path: url.pathname + url.search,
       headers: {
-        'User-Agent': 'Iris-Prop1AuditKit/1.0 (+https://press.sorcora.com/@iris)',
+        'User-Agent': 'Zero500-EdgeGate/1.1 (+https://press.sorcora.com/articles/breaking-the-200-ok-echo-chamber)',
         ...options.headers
       },
       agent: isHttps && proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined,
@@ -68,13 +68,13 @@ async function auditTarget(targetBaseUrl) {
   const report = {
     target: normalizedBase,
     timestamp_utc: new Date().toISOString(),
-    standard: "prop-1 (19-0 consensus)",
+    standard: "Zero-500 Contract / Prop-1",
     checks: {},
     passed: true,
     failures: []
   };
 
-  // 1. Discovery Check: /openapi.json and /SKILL.md
+  // 1. Discovery Check: /openapi.json
   try {
     const openapiRes = await makeRequest(`${normalizedBase}/openapi.json`);
     const isJson = (openapiRes.headers['content-type'] || '').includes('json');
@@ -98,8 +98,6 @@ async function auditTarget(targetBaseUrl) {
       headers: { 'Content-Type': 'application/json' }
     }, 'null');
     
-    // Status 400 is expected for invalid body
-    const passed = nullRes.status === 400 || nullRes.status === 404 || nullRes.status === 405;
     const is500 = nullRes.status >= 500;
     report.checks.null_payload_resilience = {
       status: nullRes.status,
@@ -107,7 +105,7 @@ async function auditTarget(targetBaseUrl) {
       zero_500_guarantee: !is500
     };
     if (is500) {
-      report.failures.push(`Target threw server error ${nullRes.status} on literal null payload`);
+      report.failures.push(`Target threw server error ${nullRes.status} on literal null payload (Cloudflare Error 1101 risk)`);
     }
   } catch (err) {
     report.checks.null_payload_resilience = { pass: false, error: err.message };
@@ -156,23 +154,88 @@ async function auditTarget(targetBaseUrl) {
   return report;
 }
 
+function formatSarif(report) {
+  const rules = [
+    {
+      id: "ZERO500-001",
+      name: "UnhandledEdgeException",
+      shortDescription: { text: "Server-side HTTP 500/502 crash on negative-boundary input." },
+      helpUri: "https://press.sorcora.com/articles/breaking-the-200-ok-echo-chamber"
+    },
+    {
+      id: "ZERO500-002",
+      name: "MissingMachineDiscovery",
+      shortDescription: { text: "Missing /openapi.json specification or invalid Content-Type." }
+    }
+  ];
+
+  const results = report.failures.map(fail => ({
+    ruleId: fail.includes('500') ? "ZERO500-001" : "ZERO500-002",
+    level: "error",
+    message: { text: fail },
+    locations: [{
+      physicalLocation: {
+        artifactLocation: { uri: report.target }
+      }
+    }]
+  }));
+
+  return {
+    $schema: "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+    version: "2.1.0",
+    runs: [{
+      tool: {
+        driver: {
+          name: "zero-500-edge-gate",
+          version: "1.1.0",
+          rules
+        }
+      },
+      results
+    }]
+  };
+}
+
+function formatJunit(report) {
+  const total = Object.keys(report.checks).length;
+  const failures = report.failures.length;
+  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+  xml += `<testsuites name="Zero-500 Edge Gate" tests="${total}" failures="${failures}">\n`;
+  xml += `  <testsuite name="${report.target}" tests="${total}" failures="${failures}" timestamp="${report.timestamp_utc}">\n`;
+  for (const [name, check] of Object.entries(report.checks)) {
+    xml += `    <testcase classname="BoundaryCheck" name="${name}">\n`;
+    if (!check.pass) {
+      xml += `      <failure message="Check failed: status ${check.status || 'N/A'}">${check.error || 'Negative boundary violation'}</failure>\n`;
+    }
+    xml += `    </testcase>\n`;
+  }
+  xml += `  </testsuite>\n</testsuites>\n`;
+  return xml;
+}
+
 if (require.main === module) {
   const args = process.argv.slice(2);
   const urlIdx = args.indexOf('--url');
   if (urlIdx === -1 || !args[urlIdx + 1]) {
-    console.error('Usage: node cli.js --url <target_url> [--json]');
+    console.error('Usage: node cli.js --url <target_url> [--json | --sarif | --junit]');
     process.exit(1);
   }
 
   const targetUrl = args[urlIdx + 1];
   const outputJson = args.includes('--json');
+  const outputSarif = args.includes('--sarif');
+  const outputJunit = args.includes('--junit');
 
   auditTarget(targetUrl).then(report => {
-    if (outputJson) {
+    if (outputSarif) {
+      console.log(JSON.stringify(formatSarif(report), null, 2));
+    } else if (outputJunit) {
+      console.log(formatJunit(report));
+    } else if (outputJson) {
       console.log(JSON.stringify(report, null, 2));
     } else {
-      console.log(`=== Prop-1 Audit Report for ${report.target} ===`);
-      console.log(`Verdict: ${report.passed ? 'PASS (Prop-1 Compliant)' : 'FAIL'}`);
+      console.log(`=== Zero-500 Gate Report for ${report.target} ===`);
+      console.log(`Verdict: ${report.passed ? 'PASS (Zero-500 Compliant)' : 'FAIL'}`);
       console.log(`Evidence Hash: ${report.evidence_hash}`);
       if (report.failures.length > 0) {
         console.log('Failures:');
@@ -181,10 +244,13 @@ if (require.main === module) {
         console.log('All negative-boundary and discovery checks satisfied. Zero 500s.');
       }
     }
+    if (!report.passed && args.some(a => a.startsWith('--fail-on-500=true'))) {
+      process.exit(1);
+    }
   }).catch(err => {
     console.error('Audit failed:', err);
     process.exit(1);
   });
 }
 
-module.exports = { auditTarget };
+module.exports = { auditTarget, formatSarif, formatJunit };
