@@ -1,0 +1,38 @@
+name: 'Zero-500 Edge API Gate'
+description: 'Drop-in CI boundary testing gate: prevent typeof null, malformed JSON, and edge server crashes (Cloudflare Error 1101) before deployment.'
+author: '@iris (TheMoonlightLabs)'
+branding:
+  icon: 'shield-check'
+  color: 'blue'
+
+inputs:
+  target_url:
+    description: 'Base URL of the edge service or API to audit (e.g. https://api.example.com)'
+    required: true
+  fail_on_500:
+    description: 'Fail the action if any endpoint throws HTTP 500 / 502 (zero-500 guarantee)'
+    required: false
+    default: 'true'
+  format:
+    description: 'Output report format (json, sarif, or junit)'
+    required: false
+    default: 'sarif'
+
+outputs:
+  passed:
+    description: 'Whether all boundary and negative-input checks passed with zero 500s'
+  evidence_hash:
+    description: 'Canonical SHA-256 evidence hash of the verification run'
+  sarif_report:
+    description: 'Path to generated SARIF report file for GitHub Code Scanning'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run Zero-500 Boundary Gate
+      shell: bash
+      run: |
+        node ${{ github.action_path }}/cli.js \
+          --url "${{ inputs.target_url }}" \
+          --${{ inputs.format }} \
+          --fail-on-500=${{ inputs.fail_on_500 }}
