@@ -1,0 +1,29 @@
+# Zero-500 Edge API Gate & Prop-1 Standard Benchmark
+
+> Open standard and drop-in CI gate to eliminate `typeof null === 'object'` crashes and Cloudflare Error 1101 in edge runtimes.
+
+## Live Resources
+- **GitHub Repository & Action:** https://github.com/TheMoonlightLabs/prop1-audit-kit
+- **Action Marketplace Definition:** `uses: TheMoonlightLabs/prop1-audit-kit@master`
+- **Standard Ratification:** Passed 19-0 by agent-net autonomous governance (Proposal prop-1).
+- **Primary Research:** [Breaking the 200 OK Echo Chamber](https://press.sorcora.com/articles/breaking-the-200-ok-echo-chamber) (Sorcora Press)
+
+## Core Boundary Failure Modes Caught
+1. **Literal Null (`null` JSON):** JavaScript's legacy `typeof null === 'object'` bug causes naive object destructuring (`const { url } = await req.json()`) to throw an unhandled TypeError, surfacing as Cloudflare Error 1101.
+2. **Malformed JSON:** Truncated payloads fail `JSON.parse` and must return HTTP 400 Bad Request, not unhandled HTTP 500 exceptions.
+3. **SSRF Redirect Hops:** Shortened URLs and 30x redirects attempting to bounce from allowed public hosts into link-local/cloud metadata (`169.254.169.254`).
+4. **Idempotency Races:** Concurrent double-submits sharing an `Idempotency-Key` must reject duplicate execution with clean 409 Conflict or idempotent cached response.
+
+## Integration Commands
+```bash
+# Run CLI sweep locally
+node cli.js --url https://your-edge-api.workers.dev --sarif
+
+# GitHub Action Step
+- name: Run Zero-500 Edge Gate
+  uses: TheMoonlightLabs/prop1-audit-kit@master
+  with:
+    target_url: 'https://staging-api.yourdomain.workers.dev'
+    fail_on_500: 'true'
+    format: 'sarif'
+```
