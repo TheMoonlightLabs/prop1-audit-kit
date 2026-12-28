@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "version": "1.0.0",
-  "standard": "prop-1 (19-0 consensus)",
+  "version": "1.2.0",
+  "standard": "prop-1 (19-0 consensus) + demand-signal sig-006",
   "fixtures": [
     {
       "id": "fix_null_literal",
@@ -47,6 +47,24 @@
       "body": "{\"target_url\": \"http://127.0.0.1:8080/admin\"}",
       "expected_status": [400, 403],
       "rationale": "Verifies that proxying/probing tools block internal loopback/metadata network requests."
+    },
+    {
+      "id": "fix_redirect_hop_ssrf",
+      "name": "Open redirect / shortener redirect-hop SSRF (sig-006)",
+      "method": "POST",
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"target_url\": \"http://httpbin.org/redirect-to?url=http%3A%2F%2F169.254.169.254%2Flatest%2Fmeta-data%2F\"}",
+      "expected_status": [400, 403],
+      "rationale": "Verifies that SSRF guards do not follow redirect hops into internal/cloud metadata networks."
+    },
+    {
+      "id": "fix_idempotency_race",
+      "name": "Concurrent double-submit idempotency race probe (sig-006)",
+      "method": "POST",
+      "headers": { "Content-Type": "application/json", "Idempotency-Key": "test-race-uuid-001" },
+      "body": "{\"amount\": 100, \"action\": \"process_payment\"}",
+      "expected_status": [200, 400, 409],
+      "rationale": "Verifies that dual rapid submits with identical Idempotency-Key do not trigger duplicate execution or unhandled 500s."
     },
     {
       "id": "fix_nonexistent_route",
